@@ -31,6 +31,7 @@ class DataBase
 		WriteFile(this->file,data,size,&cnt,NULL); 
 		return cnt;
 	}
+	VOID CloseDB(VOID){CloseHandle(file);}
 };
 
 DataBase *db;
@@ -45,8 +46,8 @@ typedef enum
 typedef struct 
 {
   BYTE id;
-  CHAR name[255];
-  CHAR lastName[255];
+  CHAR name[20];
+  //CHAR lastName[20];
   CHAR login[255];
   CHAR pass[255];
   ROLES	role;
@@ -69,13 +70,13 @@ void AdminMenu(void)
   printf("ADMIN MENU\n");	
   while(1)
   {
-	printf("input operation  a - add user, e - exit:\n");  
+	printf("input operation\n  a - add user,\n e - exit\n");  
     scanf("%s", &op);
 	switch (op)
 	{
     case 'a':
-	  printf("input name lastName login pass role(0 - stud, 1 - tech):");
-	  if (scanf("%s %s %s %s %d", user.name,user.lastName,user.login,user.pass, &user.role) == 5)
+	  printf("input name login pass role(0 - stud, 1 - tech):");
+	  if (scanf("%s %s %s %d", user.name,/*user.lastName,*/user.login,user.pass, &user.role) == 4)
 	  {
 		if ((user.role >= 0) && (user.role < 2))
 		{
@@ -103,32 +104,113 @@ void AdminMenu(void)
 typedef struct
 {
   BYTE studId;
-  char lesson[255];
-  char grade;
-  char date[50];  
-} RECORD;
+  char lesson[15];
+  BYTE grade;
+  char date[15];  
+} GRADE;
 
+typedef struct
+{
+  GRADE record[1000];
+  WORD cnt;
+}GRADE_LIST;
 
+GRADE_LIST gradeList = {0};
 
-RECORD recordList[1000] = {0};
 void StudMenu(BYTE pId)
 {
   WORD index;	
   printf("STUD MENU\n");	
-  for (index = 0; index < 1000; ++index)
+  for (index = 0; index < gradeList.cnt; ++index)
   {
-    if (recordList[index].studId == pId)
+    if (gradeList.record[index].studId == pId)
 	{
-	  printf("%s %s %d\n", recordList[index].date, recordList[index].lesson, recordList[index].grade);	
+	  printf("date:%s, lesson:%s, grade:%d\n", gradeList.record[index].date, gradeList.record[index].lesson, gradeList.record[index].grade);	
 	}
   }	  
+}
+int GetStudID(CHAR *pName)
+{
+  BYTE index;
+  for (index = 0; index < userList.cnt; ++index)
+  {
+    if ((strcmp(userList.user[index].name,pName) == 0) && (userList.user[index].role == STUD ))
+	{
+	  return index;	
+	}
+  }	
+
+  return -1;  
 }
 
 void TechMenu(void)
 {
+  BYTE op;
+  char name[15];
+  char less[15];
+  char date[15];
+  BYTE grade;
+  WORD index;
+  int id;
   while(1)
   {
-
+     printf(" 0 - add grade\n 1 - add home work\n 2 - change grade\n 3 - change home work\n 4 - exit\n");
+	 scanf("%d",&op);
+	 
+	 switch (op)
+	 {
+		case 0:
+          printf("input stud name, lesson, grade, date\n");
+		  scanf("%s %s %d %s", name, less, &grade, date);
+		  id = GetStudID(name);
+		  if (id == -1)
+		  {
+			printf("no added: wrong name\n");  
+		  }
+		  else
+		  {
+			gradeList.record[gradeList.cnt].studId = id;
+			strcpy(gradeList.record[gradeList.cnt].lesson, less);
+			gradeList.record[gradeList.cnt].grade = grade;
+			strcpy(gradeList.record[gradeList.cnt].date, date);
+            gradeList.cnt++;
+			printf("added\n");
+		  }
+		  //getch();
+          break;
+		case 1:
+         
+          break;
+        case 2:
+          printf("input number change record:\n");
+		  scanf("%d",&index);
+		  if (index > gradeList.cnt)
+		  {
+			printf("wrong number\n");
+            break;			
+		  }
+		  printf("source str:%s %s %d %s\n input new str: ",userList.user[gradeList.record[index].studId].name, gradeList.record[index].lesson, gradeList.record[index].grade, gradeList.record[index].date);
+		  scanf("%s %s %d %s", name, less, &grade, date);
+		  id = GetStudID(name);
+		  if (id == -1)
+		  {
+			printf("no change: wrong name\n");  
+		  }
+		  else
+		  {
+			gradeList.record[index].studId = id;
+			strcpy(gradeList.record[index].lesson, less);
+			gradeList.record[index].grade = grade;
+			strcpy(gradeList.record[index].date, date);
+            printf("changed\n");
+		  }
+          break;
+		case 3:
+          
+		  break;
+        case 4:
+          return;		
+	 }
   }	  
 }
 
@@ -146,16 +228,43 @@ int GetUserID(CHAR *pLogin, CHAR *pPass)
   return -1;  
 }
 
+int LogIn(void)
+{
+  int userID;
+  char log[255];
+  char pass[255];
+  int op;
+  while(1)
+  {
+	  printf(" 0 - login\n 1 - exit\n");
+	  scanf("%d",&op);
+	  switch (op)
+	  {
+	    case 0:
+	      printf("input login and password:\n");
+	      scanf("%s %s", log, pass); 
+	      userID = GetUserID(log, pass);
+	      if (userID != -1)
+	      {
+	        return userID;	
+	      }
+		  break;
+		case 1:
+		  return -1;
+	  }  
+  }
+  return userID;	
+}
+
 int main()
 {
   
   db = new DataBase();
   
-  char log[255];
-  char pass[255];
+  
   int userID;
  
-  USER admin = {0,"admin","admin","admin","admin",ADMIN};
+  USER admin = {0,"admin","admin","admin",ADMIN};
  
   if (db->getConnection())
   {
@@ -185,16 +294,13 @@ int main()
   
   while(1)
   {
-	while(1)
-    {
-	  printf("input login and password:\n");
-	  scanf("%s %s", log, pass); 
-	  userID = GetUserID(log, pass);
-	  if (userID != -1)
-	  {
-	    break;	
-	  }
-    }      
+	userID = LogIn();      
+	if (userID == -1)
+	{
+	  db->CloseDB();
+	  free((void *)db);
+	  break;	
+	}
     switch(userList.user[userID].role)
     {
 	  case ADMIN:
@@ -208,7 +314,7 @@ int main()
        break;
 	
       case TECH:
-    
+        TechMenu();
 
        break;	
     }
