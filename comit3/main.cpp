@@ -1,0 +1,202 @@
+#include <iostream>
+#include <stdio.h>
+#include <string>
+#include <conio.h>
+#include <windows.h>
+#include <locale.h>
+#include "db.h"
+#include "admin.h"
+#include "student.h"
+#include "teacher.h"
+
+DataBase *db;//указатель на будущий экземпляр
+SIZE_LIST sizeLists = {0,0,0,0};
+
+/*
+функция получения номера пользователя
+*/
+int GetUserID(CHAR *pLogin, CHAR *pPass)
+{
+  BYTE index;
+  for (index = 0; index < userList.cnt; ++index)
+  {//идем по списку
+    if ((strcmp(userList.user[index].login,pLogin) == 0) && (strcmp(userList.user[index].pass,pPass) == 0))
+	{//если логин и пароль есть в списке
+	  return index;	//возвращаем номер
+	}
+  }	
+
+  return -1; //ничего не нашлось - возврат -1 
+}
+
+void ReadStdIn(WCHAR *pOutStr, char *pInStr, BYTE pSize)
+{
+  wprintf(pOutStr);  
+  //std::wcout << pOutStr;
+  fflush(stdout);
+  fflush(stdin);
+  fgets(pInStr,pSize,stdin);
+  pInStr[strcspn(pInStr, "\n")] = '\0';
+  fflush(stdin);
+}
+
+/*
+функция логирования
+*/
+int LogIn(void)
+{
+  int userID;
+  char log[255];
+  char pass[255];
+  int op;
+  while(1)
+  {
+	  wprintf(L" 0 - Войти\n 1 - Выйти\n");//вывод меню
+	  scanf("%d",&op);//чтение номера операции
+	  fflush(stdout);
+	  fflush(stdin);
+	  switch (op)
+	  {
+	    case 0://если операция входа - запрос логина и пароля
+	      /*wprintf(L"Введите логин и пароль через пробел:\n");
+	      scanf("%s %s", log, pass); *///чтение логина и пароля
+		  ReadStdIn((WCHAR *)L"Введите логин: ", log, 255);
+		  ReadStdIn((WCHAR *)L"Введите пароль: ", pass, 255);
+	      userID = GetUserID(log, pass);//поиск пользователя в списке
+	      if (userID != -1)
+	      {//номер пользователя был найден - возврат номера
+	        return userID;	
+	      }
+		  break;
+		case 1:
+		  return -1;//завершение работы программы
+	  }  
+  }
+  return userID;	
+}
+
+void InitList(void)
+{
+  if (sizeLists.usetListCnt == 0)
+  {	  
+    userList.user = (USER *)malloc(10 * sizeof(USER)); 
+    groupList.group = (STUD_GROUP *)malloc(10 * sizeof(STUD_GROUP));
+	gradeList.record = (GRADE *)malloc(10 * sizeof(GRADE));
+	diaryList.record = (DIARY *)malloc(10 * sizeof(DIARY));
+	
+	memset(userList.user,0,(10 * sizeof(USER)));
+	memset(groupList.group,0,(10 * sizeof(STUD_GROUP)));
+	memset(gradeList.record,0,(10 * sizeof(GRADE)));
+	memset(diaryList.record,0,(10 * sizeof(DIARY)));
+  }
+  else
+  {
+	userList.user = (USER *)malloc(sizeLists.usetListCnt * sizeof(USER)); 
+	userList.cnt = sizeLists.usetListCnt;
+	
+    groupList.group = (STUD_GROUP *)malloc(sizeLists.groupListCnt * sizeof(STUD_GROUP));
+    groupList.countGroup = sizeLists.groupListCnt;	
+	
+	gradeList.record = (GRADE *)malloc(sizeLists.gradeListCnt * sizeof(GRADE));
+	gradeList.cnt = sizeLists.gradeListCnt;
+	
+	diaryList.record = (DIARY *)malloc(sizeLists.diaryListCnt * sizeof(DIARY));
+	diaryList.countRecord = sizeLists.diaryListCnt;
+  }    
+}
+
+void ReadListFromDB(void)
+{
+    db->ReadDB(userList.user, userList.cnt * sizeof(USER));
+	db->ReadDB(diaryList.record, diaryList.countRecord * sizeof(DIARY));//чтение списка ДЗ
+    db->ReadDB(groupList.group, groupList.countGroup * sizeof(STUD_GROUP));	//чтение списка групп
+	db->ReadDB(gradeList.record,gradeList.cnt * sizeof(GRADE));//чтение списка оценок		
+}
+
+void WriteListToDB(void)
+{
+  db->WriteDB(&sizeLists,sizeof(SIZE_LIST),0);//сохраняем размеры списков
+  db->WriteDB(userList.user, userList.cnt * sizeof(USER),1);//сохранение список пользователей
+  db->WriteDB(diaryList.record, diaryList.countRecord * sizeof(DIARY),1);//сохранение списка ДЗ
+  db->WriteDB(groupList.group, groupList.countGroup * sizeof(STUD_GROUP),1);//сохранение списка групп
+  db->WriteDB(gradeList.record,gradeList.cnt * sizeof(GRADE),1);//сохранение списка оценок		
+}
+
+int main()
+{
+  setlocale(LC_ALL,"");
+  db = new DataBase();//выделение динамической памяти под экземпляр класса
+  
+  
+  int userID;
+ 
+  USER admin = {0,"admin","admin","admin",ADMIN};//учетная запись админа
+ 
+  if (db->getConnection())
+  {
+    std::wcout << L"БД открыта\n" << std::endl;
+  }
+  else
+  {
+	std::wcout << L"не удалось открыть БД. Работа будет завершена\n" << std::endl; 
+    return 0;	
+  }
+  
+  if (db->ReadDB(&sizeLists,sizeof(SIZE_LIST)) == 0)//if (db->ReadDB(&userList,sizeof(USER_LIST)) == 0)
+  {//если при попытке чтениия размеров всех списков был получен 0, значит это первый запуск программы
+	InitList();
+	memcpy((VOID *)&userList.user[0],(VOID *)&admin, sizeof(USER));//добавляем админа в список пользователей
+	userList.cnt = 1; //кол-во пользователей устанавливаем в 1 
+  }
+  else
+  {//удалось прочитать размеры всех списков
+    /*db->ReadDB(&userList,sizeof(USER_LIST));
+	db->ReadDB(&diaryList,sizeof(DIARY_LIST));//чтение списка ДЗ
+    db->ReadDB(&groupList,sizeof(GROUP_LIST));	//чтение списка групп
+	db->ReadDB(&gradeList,sizeof(GRADE_LIST));//чтение списка оценок	
+	*/
+	InitList();
+	ReadListFromDB();
+  }
+  
+  while(1)
+  {
+	userID = LogIn(); //получение номера пользователя     
+	if (userID == -1)
+	{//был выбран пункт меню выхода из программы
+      sizeLists.usetListCnt = userList.cnt;//записываем в список размеров все размеры списков
+	  sizeLists.groupListCnt = groupList.countGroup;	
+	  sizeLists.gradeListCnt = gradeList.cnt;
+	  sizeLists.diaryListCnt = diaryList.countRecord;
+	  
+	  WriteListToDB();
+      db->CloseDB();//закрытие файла
+	  free((void *)db);//освобождение памяти
+	  free((void *)userList.user);
+	  free((void *)groupList.group);
+	  free((void *)gradeList.record);
+	  free((void *)diaryList.record);
+	  break;	
+	}
+    switch(userList.user[userID].role)
+    {//по номеру пользователя определяем роль и выводим соот-щее меню
+	  case ADMIN:
+        AdminMenu();//меню админа
+
+        break;
+	
+      case STUD:
+        StudMenu(userID);//меню студента
+
+       break;
+	
+      case TECH:
+        TechMenu();//меню учителя
+
+       break;	
+    }
+  
+  }
+  
+  return 0;
+}
